@@ -16,3 +16,4 @@ Po zmianach w kodzie backendu przebuduj obraz poleceniem `docker compose up --bu
 - Android: lokalne testy JUnit (`cd mobileApp; .\gradlew.bat testDebugUnitTest`).
 - GitHub Actions uruchamia oba zestawy testów na push i pull request.
 - Push na `main` po przejściu testów wdraża Compose na skonfigurowanym self-hosted runnerze z Dockerem.
+- W folderze actions-runner\    .\run.cmd
