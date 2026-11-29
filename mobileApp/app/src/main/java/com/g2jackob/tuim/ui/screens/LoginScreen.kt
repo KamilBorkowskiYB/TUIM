@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,7 +38,7 @@ fun LoginScreen(
     ) {
         Text("TUIM - Logowanie")
         Text(
-            "Zaloguj się kontem Keycloak albo uruchom wersję demonstracyjną.",
+            "Zaloguj się za pomocą konta Keycloak.",
             modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
         )
         if (message.isNotBlank()) {
@@ -53,12 +52,6 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Zaloguj przez Keycloak")
-            }
-            OutlinedButton(
-                onClick = viewModel::loginDemo,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-            ) {
-                Text("Tryb demo (bez backendu)")
             }
         }
     }

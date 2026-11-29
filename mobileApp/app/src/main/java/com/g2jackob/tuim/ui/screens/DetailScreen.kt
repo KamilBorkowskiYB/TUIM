@@ -3,25 +3,38 @@ package com.g2jackob.tuim.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,17 +47,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.g2jackob.tuim.data.local.ShoppingItemEntity
 import com.g2jackob.tuim.data.local.TokenStore
 import com.g2jackob.tuim.data.network.ListWebSocket
+import com.g2jackob.tuim.domain.NumberFormatting
 import com.g2jackob.tuim.ui.TuimViewModel
 
 private val itemUnits = listOf(
     "szt" to "szt.",
     "kg" to "kg",
     "g" to "g",
-    "l" to "l",
+    "l" to "L",
     "ml" to "ml",
     "opak" to "opak."
 )
@@ -60,7 +76,6 @@ fun DetailScreen(
     val lists by viewModel.lists.collectAsState(initial = emptyList())
     val message by viewModel.message.collectAsState()
     val listTotal by viewModel.listTotal.collectAsState()
-    val exchangeRate by viewModel.exchangeRate.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
     val members by viewModel.members.collectAsState()
     val inviteCode by viewModel.inviteCode.collectAsState()
@@ -77,12 +92,22 @@ fun DetailScreen(
     var note by remember { mutableStateOf("") }
     var estimatedPrice by remember { mutableStateOf("") }
     var unitMenuExpanded by remember { mutableStateOf(false) }
-    var currency by remember { mutableStateOf("EUR") }
+    var targetCurrency by remember(listId) { mutableStateOf("PLN") }
     var showMembers by remember { mutableStateOf(false) }
     var memberIdentifier by remember { mutableStateOf("") }
 
     LaunchedEffect(listId) {
         viewModel.syncList(listId)
+    }
+
+    LaunchedEffect(list?.currency) {
+        list?.currency?.let { targetCurrency = it }
+    }
+
+    LaunchedEffect(listId, list?.currency, items, targetCurrency) {
+        if (list != null && targetCurrency.matches(Regex("[A-Za-z]{3}"))) {
+            viewModel.loadListTotal(listId, targetCurrency)
+        }
     }
 
     DisposableEffect(listId) {
@@ -91,103 +116,188 @@ fun DetailScreen(
         onDispose { socket.disconnect() }
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Wstecz")
-            }
-            Text(list?.name ?: "Lista zakupów", modifier = Modifier.weight(1f))
-            TextButton(onClick = {
-                viewModel.loadMembers(listId)
-                showMembers = true
-            }) {
-                Text("Członkowie")
-            }
+    Scaffold(
+        floatingActionButton = {
             if (!isArchived) {
-                TextButton(onClick = {
-                    editingItem = null
-                    name = ""
-                    quantity = "1"
-                    unit = "szt"
-                    category = ""
-                    note = ""
-                    estimatedPrice = ""
-                    showProductEditor = true
-                }) { Text("Dodaj") }
+                FloatingActionButton(
+                    onClick = {
+                        editingItem = null
+                        name = ""
+                        quantity = "1"
+                        unit = "szt"
+                        category = ""
+                        note = ""
+                        estimatedPrice = ""
+                        showProductEditor = true
+                    }
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Dodaj produkt")
+                }
             }
         }
-        if (isArchived) Text("Lista zarchiwizowana — tylko do odczytu")
-        if (message.isNotBlank()) Text(message)
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+    ) { contentPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(contentPadding)
+                .padding(horizontal = 16.dp)
         ) {
-            OutlinedTextField(
-                value = currency,
-                onValueChange = { currency = it.uppercase() },
-                label = { Text("Waluta") },
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = { viewModel.loadListTotal(listId, currency) }) {
-                Text("Suma")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Wstecz")
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(list?.name ?: "Lista zakupów", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "${items.count { it.purchased }} z ${items.size} kupionych",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = {
+                    viewModel.loadMembers(listId)
+                    showMembers = true
+                }) {
+                    Text("Osoby")
+                }
             }
-            TextButton(onClick = { viewModel.loadExchangeRate("PLN", currency) }) {
-                Text("Kurs")
-            }
-        }
-        listTotal?.let { total ->
-            val converted = total.converted
-            Text(
-                if (converted != null) {
-                    "Suma: ${converted.total} ${converted.currency}" +
-                        if (converted.stale) " (kurs z pamięci podręcznej)" else ""
-                } else {
-                    "Suma: ${total.total} ${total.currency}"
-                },
-                modifier = Modifier.padding(vertical = 4.dp)
-            )
-            converted?.let {
-                Text("Kurs: 1 ${total.currency} = ${it.rate} ${it.currency}")
-            }
-        }
-        exchangeRate?.let { rate ->
-            Text(
-                "1 ${rate.fromCurrency} = ${rate.rate} ${rate.toCurrency}" +
-                    (rate.rateDate?.let { " · $it" } ?: "") +
-                    if (rate.stale) " (kurs z pamięci podręcznej)" else ""
-            )
-        }
 
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(items, key = { it.id }) { item ->
-                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = item.purchased,
-                            enabled = !isArchived,
-                            onCheckedChange = {
-                                viewModel.setPurchased(listId, item.id, it)
-                            }
-                        )
+            if (isArchived) {
+                Text(
+                    "Lista zarchiwizowana — tylko do odczytu",
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (message.isNotBlank()) {
+                Text(
+                    message,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(item.name)
-                            Text("${item.quantity} ${item.unit}")
-                            item.estimatedPrice?.let { Text("Cena: $it") }
-                            item.reservedBy?.let { Text("Zarezerwowane: $it") }
+                            Text(
+                                "SZACOWANA SUMA",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            val total = listTotal
+                            val converted = total?.converted
+                                ?.takeIf { it.currency != total.currency }
+                            Text(
+                                if (total == null) "—" else {
+                                    "${converted?.total ?: total.total} " +
+                                        (converted?.currency ?: total.currency)
+                                },
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
                         }
-                        if (!isArchived) {
-                            TextButton(
-                                onClick = {
-                                    viewModel.setReserved(listId, item.id, item.reservedBy == null)
-                                }
-                            ) {
-                                Text(if (item.reservedBy == null) "Rezerwuj" else "Zwolnij")
-                            }
-                            IconButton(onClick = {
+                        OutlinedTextField(
+                            value = targetCurrency,
+                            onValueChange = { targetCurrency = it.uppercase() },
+                            label = { Text("Waluta") },
+                            singleLine = true,
+                            modifier = Modifier.width(112.dp)
+                        )
+                    }
+                    Text(
+                        "Ceny produktów w ${list?.currency ?: "PLN"}",
+                        modifier = Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    listTotal?.let { total ->
+                        total.converted?.takeIf { it.currency != total.currency }?.let { converted ->
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 10.dp),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f)
+                        )
+                        Text(
+                            "Kurs: 1 ${total.currency} = ${converted.rate} ${converted.currency}" +
+                                (converted.rateDate?.let { " · $it" } ?: "") +
+                                if (converted.stale) " · dane z cache" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        }
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                val toBuy = items.filterNot { it.purchased }
+                val purchased = items.filter { it.purchased }
+                item {
+                    ProductSectionTitle("DO KUPIENIA", toBuy.size)
+                }
+                if (toBuy.isEmpty()) {
+                    item {
+                        Text(
+                            "Wszystko kupione — świetna robota!",
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                items(toBuy, key = { it.id }) { item ->
+                    ShoppingItemCard(
+                        item = item,
+                        currency = list?.currency ?: "PLN",
+                        archived = isArchived,
+                        onPurchasedChange = {
+                            viewModel.setPurchased(listId, item.id, it)
+                        },
+                        onReservation = {
+                            viewModel.setReserved(listId, item.id, item.reservedBy == null)
+                        },
+                        onEdit = {
+                            editingItem = item
+                            name = item.name
+                            quantity = item.quantity.toString()
+                            unit = itemUnits.firstOrNull {
+                                it.first == item.unit || it.second == item.unit
+                            }?.first ?: "szt"
+                            category = item.category
+                            note = item.note
+                            estimatedPrice = item.estimatedPrice?.toString().orEmpty()
+                            showProductEditor = true
+                        },
+                        onDelete = { viewModel.deleteItem(listId, item.id) }
+                    )
+                }
+                if (purchased.isNotEmpty()) {
+                    item {
+                        Spacer(Modifier.padding(top = 12.dp))
+                        ProductSectionTitle("KUPIONE", purchased.size)
+                    }
+                    items(purchased, key = { it.id }) { item ->
+                        ShoppingItemCard(
+                            item = item,
+                            currency = list?.currency ?: "PLN",
+                            archived = isArchived,
+                            onPurchasedChange = {
+                                viewModel.setPurchased(listId, item.id, it)
+                            },
+                            onReservation = {
+                                viewModel.setReserved(listId, item.id, item.reservedBy == null)
+                            },
+                            onEdit = {
                                 editingItem = item
                                 name = item.name
                                 quantity = item.quantity.toString()
@@ -198,13 +308,9 @@ fun DetailScreen(
                                 note = item.note
                                 estimatedPrice = item.estimatedPrice?.toString().orEmpty()
                                 showProductEditor = true
-                            }) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edytuj produkt")
-                            }
-                            IconButton(onClick = { viewModel.deleteItem(listId, item.id) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Usuń produkt")
-                            }
-                        }
+                            },
+                            onDelete = { viewModel.deleteItem(listId, item.id) }
+                        )
                     }
                 }
             }
@@ -241,7 +347,12 @@ fun DetailScreen(
                     OutlinedTextField(
                         value = estimatedPrice,
                         onValueChange = { estimatedPrice = it },
-                        label = { Text("Cena za jednostkę (opcjonalnie)") }
+                        label = {
+                            Text(
+                                "Cena za 1 ${displayUnit(unit)} w ${list?.currency ?: "PLN"} " +
+                                    "(opcjonalnie)"
+                            )
+                        }
                     )
                     OutlinedTextField(
                         value = note,
@@ -361,13 +472,12 @@ private fun UnitSelector(
     onSelect: (String) -> Unit
 ) {
     Box(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            value = itemUnits.first { it.first == value }.second,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("Jednostka") },
-            modifier = Modifier.fillMaxWidth().clickable { onExpandedChange(true) }
-        )
+        OutlinedButton(
+            onClick = { onExpandedChange(true) },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Jednostka: ${itemUnits.first { it.first == value }.second}")
+        }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) }
@@ -382,5 +492,139 @@ private fun UnitSelector(
                 )
             }
         }
+
     }
 }
+
+@Composable
+private fun ProductSectionTitle(title: String, count: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        Text(
+            "  $count",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun ShoppingItemCard(
+    item: ShoppingItemEntity,
+    currency: String,
+    archived: Boolean,
+    onPurchasedChange: (Boolean) -> Unit,
+    onReservation: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var menuExpanded by remember(item.id) { mutableStateOf(false) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (item.purchased) {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+        )
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked = item.purchased,
+                enabled = !archived,
+                onCheckedChange = onPurchasedChange
+            )
+            Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+                Text(
+                    item.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    textDecoration = if (item.purchased) TextDecoration.LineThrough else null,
+                    color = if (item.purchased) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
+                )
+                val categoryAndAmount = buildList {
+                    add("${NumberFormatting.quantity(item.quantity)} ${displayUnit(item.unit)}")
+                    if (item.category.isNotBlank()) add(item.category)
+                }.joinToString(" · ")
+                Text(
+                    categoryAndAmount,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                item.estimatedPrice?.let {
+                    Text(
+                        "${NumberFormatting.price(it)} $currency / ${displayUnit(item.unit)}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                item.reservedBy?.let {
+                    Text(
+                        "Rezerwuje: $it",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+                if (item.note.isNotBlank()) {
+                    Text(
+                        item.note,
+                        modifier = Modifier.padding(top = 5.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontStyle = FontStyle.Italic,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (!archived) {
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Opcje produktu")
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(if (item.reservedBy == null) "Rezerwuj" else "Zwolnij rezerwację") },
+                            onClick = {
+                                menuExpanded = false
+                                onReservation()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Edytuj") },
+                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onEdit()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Usuń") },
+                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun displayUnit(value: String): String =
+    itemUnits.firstOrNull { it.first == value || it.second == value }?.second ?: value

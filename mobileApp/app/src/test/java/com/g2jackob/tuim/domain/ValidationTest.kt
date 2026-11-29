@@ -3,6 +3,7 @@ package com.g2jackob.tuim.domain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.util.Locale
 
 class ValidationTest {
     @Test
@@ -44,5 +45,12 @@ class ValidationTest {
     fun `zero and missing prices are accepted`() {
         assertNull(Validation.validatePrice(0.0))
         assertNull(Validation.validatePrice(null))
+    }
+
+    @Test
+    fun `whole quantities and prices omit trailing decimal zeros`() {
+        assertEquals("1", NumberFormatting.quantity(1.0, Locale.US))
+        assertEquals("1.5", NumberFormatting.quantity(1.5, Locale.US))
+        assertEquals("1", NumberFormatting.price(1.0, Locale.US))
     }
 }
