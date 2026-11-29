@@ -16,9 +16,11 @@ The default API URL points to `http://10.0.2.2:8000/`, which routes from the And
 .\gradlew.bat installDebug -PTUIM_API_BASE_URL=http://10.0.2.2:8000/ -PTUIM_WS_BASE_URL=ws://10.0.2.2:8000/
 ```
 
-The app gets Keycloak authorization and token endpoints from `GET /api/auth/config/` and uses Authorization Code + PKCE. The Keycloak client redirect URI and the app's `REDIRECT_URI` / `appAuthRedirectScheme` must match; the current configured URI is `com.example.shoppinglist:/oauth2redirect`.
+The app gets Keycloak authorization and token endpoints from `GET /api/auth/config/` and uses Authorization Code + PKCE. Login opens a browser tab for Keycloak and returns to the app after authentication. The Keycloak client redirect URI and the app's `REDIRECT_URI` / `appAuthRedirectScheme` must match; the current configured URI is `com.example.shoppinglist:/oauth2redirect`.
 
-For emulator login, Keycloak's public URL must be reachable at `http://10.0.2.2:8080`. Use the development test accounts provisioned by the backend/Keycloak configuration.
+For emulator login, Keycloak's public URL must be reachable at `http://10.0.2.2:8080`. On a physical phone, use the computer's private Wi-Fi IPv4 address instead, set `KEYCLOAK_PUBLIC_URL` in the root `.env` to `http://<computer-ip>:8080`, and use that same IP for the app's API and WebSocket Gradle properties above. Keep the phone and computer on the same local network. Debug builds allow HTTP Keycloak connections on the emulator host or a private IPv4 address; release builds require HTTPS.
+
+Use the development test accounts provisioned by the backend/Keycloak configuration, or create the user in the `shopping` realm.
 
 ## App functionality
 

@@ -13,8 +13,13 @@ class DevelopmentConnectionBuilder : ConnectionBuilder {
                 uri.scheme == "http" &&
                 uri.host == EMULATOR_HOST &&
                 uri.port == KEYCLOAK_PORT
-        require(uri.scheme == "https" || isEmulatorKeycloakHttp) {
-            "AppAuth requires HTTPS except for the local emulator Keycloak endpoint"
+        val isPrivateNetworkKeycloakHttp =
+            BuildConfig.DEBUG &&
+                uri.scheme == "http" &&
+                uri.port == KEYCLOAK_PORT &&
+                uri.host?.let(::isPrivateIpv4Address) == true
+        require(uri.scheme == "https" || isEmulatorKeycloakHttp || isPrivateNetworkKeycloakHttp) {
+            "AppAuth requires HTTPS except for local Keycloak endpoints in debug builds"
         }
         return URL(uri.toString()).openConnection() as HttpURLConnection
     }
@@ -23,4 +28,12 @@ class DevelopmentConnectionBuilder : ConnectionBuilder {
         const val EMULATOR_HOST = "10.0.2.2"
         const val KEYCLOAK_PORT = 8080
     }
+}
+
+internal fun isPrivateIpv4Address(host: String): Boolean {
+    val octets = host.split(".").mapNotNull(String::toIntOrNull)
+    if (octets.size != 4 || octets.any { it !in 0..255 }) return false
+    return octets[0] == 10 ||
+        (octets[0] == 172 && octets[1] in 16..31) ||
+        (octets[0] == 192 && octets[1] == 168)
 }
