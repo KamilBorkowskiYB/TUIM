@@ -151,6 +151,7 @@ class MainActivity : ComponentActivity() {
                         Uri.parse(REDIRECT_URI)
                     )
                         .setScopes("openid", "profile", "email")
+                        .setPrompt("login")
                         .build()
                     authorizationLauncher.launch(
                         authorizationService.getAuthorizationRequestIntent(request)

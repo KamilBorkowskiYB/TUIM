@@ -5,8 +5,20 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val repositoryEnv = rootProject.projectDir.parentFile.resolve(".env")
+val hostFromEnv = repositoryEnv.takeIf { it.isFile }
+    ?.readLines()
+    ?.firstOrNull { it.trim().startsWith("TUIM_HOST=") }
+    ?.substringAfter("=")
+    ?.trim()
+    ?.removeSurrounding("\"")
+    ?.removeSurrounding("'")
+val appHost = providers.gradleProperty("TUIM_HOST")
+    .orElse(hostFromEnv ?: "10.0.2.2")
+    .get()
+
 val apiBaseUrl = providers.gradleProperty("TUIM_API_BASE_URL")
-    .orElse("http://10.0.2.2:8000/")
+    .orElse("http://$appHost:8000/")
     .get()
 val websocketBaseUrl = providers.gradleProperty("TUIM_WS_BASE_URL")
     .orElse(apiBaseUrl.replaceFirst("http", "ws"))

@@ -10,15 +10,15 @@ Start the backend and Keycloak with Docker Compose from the repository root, the
 .\gradlew.bat installDebug
 ```
 
-The default API URL points to `http://10.0.2.2:8000/`, which routes from the Android emulator to the host machine. Override it for another device or environment with Gradle properties:
+Without `TUIM_HOST`, the default API URL is `http://10.0.2.2:8000/`, which routes from the Android emulator to the host machine. For a physical phone, set `TUIM_HOST` once in the repository root `.env` to the computer's private Wi-Fi IPv4 address (for example, `TUIM_HOST=192.168.0.52`). Docker Compose uses it for `ALLOWED_HOSTS` and Keycloak's public URL, and Gradle uses it for the app's API and WebSocket URLs. Keep the phone and computer on the same local network.
 
 ```powershell
-.\gradlew.bat installDebug -PTUIM_API_BASE_URL=http://10.0.2.2:8000/ -PTUIM_WS_BASE_URL=ws://10.0.2.2:8000/
+.\gradlew.bat installDebug
 ```
 
 The app gets Keycloak authorization and token endpoints from `GET /api/auth/config/` and uses Authorization Code + PKCE. Login opens a browser tab for Keycloak and returns to the app after authentication. The Keycloak client redirect URI and the app's `REDIRECT_URI` / `appAuthRedirectScheme` must match; the current configured URI is `com.example.shoppinglist:/oauth2redirect`.
 
-For emulator login, Keycloak's public URL must be reachable at `http://10.0.2.2:8080`. On a physical phone, use the computer's private Wi-Fi IPv4 address instead, set `KEYCLOAK_PUBLIC_URL` in the root `.env` to `http://<computer-ip>:8080`, and use that same IP for the app's API and WebSocket Gradle properties above. Keep the phone and computer on the same local network. Debug builds allow HTTP Keycloak connections on the emulator host or a private IPv4 address; release builds require HTTPS.
+For emulator login, Keycloak's public URL must be reachable at `http://10.0.2.2:8080`. Debug builds allow HTTP Keycloak connections on the emulator host or a private IPv4 address; release builds require HTTPS. You can still override the API and WebSocket URLs with Gradle properties when needed.
 
 Use the development test accounts provisioned by the backend/Keycloak configuration, or create the user in the `shopping` realm.
 
