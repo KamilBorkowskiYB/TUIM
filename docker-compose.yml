@@ -72,8 +72,10 @@ services:
     ports:
       - "8080:8080"
     volumes:
+      - keycloak_data:/opt/keycloak/data/h2
       - ./keycloak/shopping-realm.json:/opt/keycloak/data/import/shopping-realm.json:ro
     restart: unless-stopped
 
 volumes:
   postgres_data:
+  keycloak_data:
