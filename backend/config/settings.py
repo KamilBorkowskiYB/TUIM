@@ -10,7 +10,10 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import os
 from pathlib import Path
+
+from decouple import config
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,7 +23,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-^p2n+xjb*mu^o*ik8f*^=djf6r*1xg3n6kph27dqx+d%i81qit'
+SECRET_KEY = config("SECRET_KEY")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
@@ -121,14 +124,11 @@ STATIC_URL = 'static/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-import os
-
 for _app in ("rest_framework", "channels", "drf_spectacular", "accounts", "shopping"):
     if _app not in INSTALLED_APPS:
         INSTALLED_APPS.append(_app)
 
 # --- konfiguracja z env (docker-compose) zamiast wartości na sztywno ze szkieletu
-SECRET_KEY = os.environ.get("SECRET_KEY", SECRET_KEY)
 DEBUG = os.environ.get("DEBUG", "1").lower() in ("1", "true", "yes")
 # bez tego emulator (Host: 10.0.2.2:8000) dostałby 400 DisallowedHost
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "*").split(",") if h.strip()]
