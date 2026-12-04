@@ -109,6 +109,9 @@ class ItemSerializer(serializers.ModelSerializer):
         error_messages={"min_value": "Cena nie może być ujemna."},
     )
     category = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    image_url = serializers.URLField(max_length=500, required=False, allow_blank=True)
+    barcode = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    sort_order = serializers.IntegerField(min_value=0, read_only=True)
     note = serializers.CharField(max_length=500, required=False, allow_blank=True)
     reserved_by = UserBriefSerializer(read_only=True)
     purchased_by = UserBriefSerializer(read_only=True)
@@ -122,6 +125,9 @@ class ItemSerializer(serializers.ModelSerializer):
             "quantity",
             "unit",
             "category",
+            "image_url",
+            "barcode",
+            "sort_order",
             "estimated_price",
             "note",
             "reserved_by",

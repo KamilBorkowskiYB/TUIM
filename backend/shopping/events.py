@@ -64,9 +64,58 @@ def _publish(group: str, payload: dict) -> None:
     _after_commit(_do)
 
 
+def _record_notifications(user_ids, event: str, data, actor) -> None:
+    from .models import Notification
+
+    titles = {
+        "item.created": "Dodano produkt do listy",
+        "item.updated": "Zmieniono produkt na liście",
+        "item.deleted": "Usunięto produkt z listy",
+        "item.reserved": "Zarezerwowano produkt",
+        "item.released": "Zwolniono produkt",
+        "item.purchased": "Kupiono produkt",
+        "item.unpurchased": "Cofnięto zakup produktu",
+        "items.reordered": "Zmieniono kolejność produktów",
+        "list.updated": "Zmieniono listę zakupów",
+        "list.archived": "Zarchiwizowano listę",
+        "list.unarchived": "Przywrócono listę",
+        "member.added": "Zmieniono skład współdzielonej listy",
+        "member.removed": "Zmieniono skład współdzielonej listy",
+        "list.shared": "Udostępniono Ci listę zakupów",
+        "list.unshared": "Usunięto Cię z listy zakupów",
+    }
+    if event not in titles:
+        return
+    safe_data = json.loads(json.dumps(data, cls=DjangoJSONEncoder))
+    excluded_ids = {getattr(actor, "id", None)}
+    if event == "member.added":
+        excluded_ids.add(safe_data.get("user", {}).get("id"))
+    Notification.objects.bulk_create(
+        [
+            Notification(user_id=user_id, event=event, title=titles[event], data=safe_data)
+            for user_id in set(user_ids)
+            if user_id not in excluded_ids
+        ]
+    )
+
+
 def publish_list_event(list_id, event: str, data, actor=None) -> None:
+    from .models import ShoppingList
+
+    user_ids = list(
+        ShoppingList.objects.filter(pk=list_id)
+        .values_list("owner_id", flat=True)
+    )
+    user_ids.extend(
+        ShoppingList.objects.filter(pk=list_id, memberships__user_id__isnull=False).values_list(
+            "memberships__user_id", flat=True
+        )
+    )
+    _record_notifications(user_ids, event, data, actor)
     _publish(list_group(list_id), _envelope(event, data, actor, list_id=str(list_id)))
 
 
 def publish_user_event(user_id, event: str, data, actor=None) -> None:
+    if event in {"list.shared", "list.unshared"}:
+        _record_notifications([user_id], event, data, actor)
     _publish(user_group(user_id), _envelope(event, data, actor))
