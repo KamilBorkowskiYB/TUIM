@@ -215,3 +215,10 @@ EXCHANGE_API_BASE_URL = os.environ.get("EXCHANGE_API_BASE_URL", "https://api.nbp
 EXCHANGE_API_TIMEOUT = float(os.environ.get("EXCHANGE_API_TIMEOUT", "5"))
 EXCHANGE_RATE_CACHE_TTL = int(os.environ.get("EXCHANGE_RATE_CACHE_TTL", "3600"))
 INVITE_TTL_HOURS = int(os.environ.get("INVITE_TTL_HOURS", "48"))
+
+# --- zewnętrzne źródła produktów i asystent Gemini
+PRODUCTS_API_TIMEOUT = float(os.environ.get("PRODUCTS_API_TIMEOUT", "5"))
+PRODUCTS_API_CACHE_TTL = int(os.environ.get("PRODUCTS_API_CACHE_TTL", "21600"))
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_API_TIMEOUT = float(os.environ.get("GEMINI_API_TIMEOUT", "20"))

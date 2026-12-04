@@ -1,3 +1,6 @@
+from django.db import transaction
+from django.db.models import Max
+from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, serializers, status, viewsets
@@ -10,6 +13,7 @@ from rest_framework.views import APIView
 from accounts.serializers import UserBriefSerializer
 
 from . import events, fx, services
+from .feature_serializers import CopyListRequestSerializer, ReorderItemsSerializer
 from .models import Item, ShoppingList
 from .serializers import (
     AcceptInviteSerializer,
@@ -191,6 +195,56 @@ class ShoppingListViewSet(viewsets.ModelViewSet):
             target = _currency_param(target)
         return Response(services.list_total(lst, target))
 
+    @extend_schema(
+        request=CopyListRequestSerializer,
+        responses=ShoppingListSerializer,
+        description="Tworzy prywatną kopię listy i wybranych produktów.",
+    )
+    @action(detail=True, methods=["post"])
+    def copy(self, request, pk=None):
+        source = self.get_object()
+        options = CopyListRequestSerializer(data=request.data)
+        options.is_valid(raise_exception=True)
+        include_purchased = options.validated_data["include_purchased"]
+        name = options.validated_data.get("name", f"{source.name} (kopia)").strip()
+        if not name or len(name) > 120:
+            raise serializers.ValidationError(
+                {"name": ["Nazwa kopii musi mieć od 1 do 120 znaków."]}
+            )
+
+        with transaction.atomic():
+            copied = ShoppingList.objects.create(
+                owner=request.user,
+                name=name.strip(),
+                description=source.description,
+                currency=source.currency,
+            )
+            source_items = source.items.all()
+            if not include_purchased:
+                source_items = source_items.filter(is_purchased=False)
+            Item.objects.bulk_create(
+                [
+                    Item(
+                        shopping_list=copied,
+                        name=item.name,
+                        quantity=item.quantity,
+                        unit=item.unit,
+                        category=item.category,
+                        image_url=item.image_url,
+                        barcode=item.barcode,
+                        sort_order=item.sort_order,
+                        estimated_price=item.estimated_price,
+                        note=item.note,
+                    )
+                    for item in source_items
+                ]
+            )
+        copied = services.lists_with_counts().get(pk=copied.pk)
+        return Response(
+            ShoppingListSerializer(copied, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
 
 class AcceptInviteView(APIView):
     @extend_schema(request=AcceptInviteSerializer, responses=ShoppingListSerializer)
@@ -269,8 +323,18 @@ class ItemViewSet(
             services.ensure_writable(lst)  # 409 dla zarchiwizowanej listy
 
     def get_queryset(self):
-        return Item.objects.filter(shopping_list=self.get_shopping_list()).select_related(
+        queryset = Item.objects.filter(shopping_list=self.get_shopping_list()).select_related(
             "reserved_by", "purchased_by"
+        )
+        sort = self.request.query_params.get("sort", "manual")
+        if sort == "manual":
+            return queryset.order_by("is_purchased", "sort_order", "created_at")
+        if sort == "alphabetical":
+            return queryset.order_by("is_purchased", Lower("name"), "created_at")
+        if sort == "category":
+            return queryset.order_by("is_purchased", Lower("category"), Lower("name"), "created_at")
+        raise serializers.ValidationError(
+            {"sort": ["Dozwolone wartości: manual, alphabetical, category."]}
         )
 
     def _emit(self, event: str, item: Item) -> None:
@@ -279,7 +343,12 @@ class ItemViewSet(
         )
 
     def perform_create(self, serializer):
-        item = serializer.save(shopping_list=self.get_shopping_list())
+        shopping_list = self.get_shopping_list()
+        max_order = shopping_list.items.aggregate(max_order=Max("sort_order"))["max_order"]
+        item = serializer.save(
+            shopping_list=shopping_list,
+            sort_order=(max_order + 1) if max_order is not None else 0,
+        )
         self._emit("item.created", item)
 
     def perform_update(self, serializer):
@@ -289,6 +358,33 @@ class ItemViewSet(
         list_id, item_id = instance.shopping_list_id, str(instance.id)
         instance.delete()
         events.publish_list_event(list_id, "item.deleted", {"id": item_id}, self.request.user)
+
+    @extend_schema(
+        request=ReorderItemsSerializer,
+        responses={200: dict},
+        description="Ustawia ręczną kolejność wszystkich produktów na liście.",
+    )
+    @action(detail=False, methods=["post"])
+    def reorder(self, request, **kwargs):
+        serializer = ReorderItemsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        item_ids = serializer.validated_data["item_ids"]
+        queryset = self.get_queryset()
+        existing_ids = set(queryset.values_list("id", flat=True))
+        if set(item_ids) != existing_ids:
+            raise serializers.ValidationError(
+                {"item_ids": ["Lista musi zawierać każdy produkt z tej listy dokładnie raz."]}
+            )
+        with transaction.atomic():
+            for position, item_id in enumerate(item_ids):
+                queryset.filter(pk=item_id).update(sort_order=position)
+        events.publish_list_event(
+            self.get_shopping_list().id,
+            "items.reordered",
+            {"item_ids": [str(item_id) for item_id in item_ids]},
+            request.user,
+        )
+        return Response({"item_ids": [str(item_id) for item_id in item_ids]})
 
     # -- rezerwacja i zakup
 

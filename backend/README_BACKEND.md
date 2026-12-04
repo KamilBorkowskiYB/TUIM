@@ -35,6 +35,37 @@ curl -s -d "client_id=shopping-mobile&grant_type=password&username=alice&passwor
 Błędy: 401 (brak/zły/wygasły token), 403 (brak uprawnień), 404 (cudza lista – nie ujawniamy istnienia),
 400 (walidacja), 409 (konflikt rezerwacji), 503 (Keycloak/API zewnętrzne niedostępne).
 
+## Dodatkowe funkcje (prefiks `/api/`)
+
+Wszystkie poniższe endpointy wymagają tokenu Bearer, chyba że podano inaczej.
+
+| Metoda | Ścieżka | Opis |
+|---|---|---|
+| POST | `lists/{id}/copy/` | Kopiuje listę do konta użytkownika; opcjonalne `name` i `include_purchased` |
+| GET | `lists/{id}/items/?sort=manual\|alphabetical\|category` | Sortowanie produktów |
+| POST | `lists/{id}/items/reorder/` | Ustawia kolejność przez `{"item_ids":["uuid", ...]}` (musi zawierać wszystkie pozycje) |
+| GET/POST | `categories/` | Lista prywatnych kategorii użytkownika / tworzenie (`name`, opcjonalnie `color` w formacie `#RRGGBB`) |
+| GET/PATCH/DELETE | `categories/{id}/` | Odczyt i zarządzanie własną kategorią |
+| GET/POST | `recipes/` | Prywatne przepisy / zapis przepisu; `?favorite=true` filtruje ulubione |
+| GET/PATCH/DELETE | `recipes/{id}/` | Odczyt, edycja i usunięcie własnego przepisu |
+| POST | `recipes/{id}/favorite/` | Przełącza ulubiony przepis |
+| POST | `recipes/{id}/add-to-list/` | Dodaje wszystkie lub wskazane `ingredient_indices` do istniejącej listy (`list_id`) albo tworzy listę (`new_list_name`) |
+| GET/POST | `meal-plans/?from=YYYY-MM-DD&to=YYYY-MM-DD` | Pobiera własny plan posiłków w zakresie dat / planuje własny przepis (`recipe_id`, `planned_for`, `meal_type`) |
+| GET/DELETE | `meal-plans/{id}/` | Odczyt lub usunięcie własnego wpisu planu |
+| POST | `meal-plans/{id}/add-to-list/` | Dodaje składniki zaplanowanego przepisu do listy |
+| POST | `assistant/recipes/draft/` | Gemini tworzy szkic przepisu na podstawie `prompt`, `servings`, opcjonalnych `restrictions` i opcjonalnego obrazu Base64 (`image_data`, `image_mime_type`). Niczego nie zapisuje |
+| GET | `products/barcode/{barcode}/` | Wyszukuje produkt po kodzie EAN w Open Food Facts (cache; zwraca źródło i licencję) |
+| POST | `products/barcode/{barcode}/add-to-list/` | Wyszukuje produkt i dodaje go do listy wskazanej przez `list_id`; opcjonalnie `quantity` |
+| GET | `products/suggestions/?q=&limit=` | Sugestie produktów na podstawie własnej historii zakupów |
+| GET | `price-history/?product=&limit=` | Historia cen użytkownika, suma wydatków oraz średnia cena jednostkowa |
+| GET | `notifications/?unread_only=&limit=` | Powiadomienia in-app i liczba nieprzeczytanych |
+| POST | `notifications/{id}/read/` | Oznacza własne powiadomienie jako przeczytane |
+| POST | `notifications/read-all/` | Oznacza wszystkie własne powiadomienia jako przeczytane |
+
+Przy oznaczeniu produktu jako kupiony, jeśli podano cenę szacunkową, backend zapisuje ją jako wpis historii cen. Powiadomienia in-app powstają dla innych członków listy przy jej zmianach; są dostępne przez REST, a aktualizacje na żywo nadal przychodzą WebSocketem.
+
+Gemini wymaga `GEMINI_API_KEY`. Opcjonalne ustawienia: `GEMINI_MODEL` (domyślnie `gemini-2.5-flash`), `GEMINI_API_TIMEOUT` (sekundy, domyślnie `20`), `PRODUCTS_API_TIMEOUT` (domyślnie `5`) i `PRODUCTS_API_CACHE_TTL` (sekundy, domyślnie `21600`). Wyszukiwanie Open Food Facts nie wymaga klucza. Modułu promocji/gazetek na razie nie implementować; jeśli wrócicie do niego później, zacząć od jawnie oznaczonych ofert demonstracyjnych i wymiennego źródła danych, bez scrapowania prawdziwych sklepów.
+
 ## WebSockety (FR-06)
 * `ws://host:8000/ws/lists/<uuid>/` – zdarzenia jednej listy; `ws://host:8000/ws/me/` – `list.shared` / `list.unshared`.
 * Token: nagłówek `Authorization: Bearer …` (OkHttp) lub `?token=…` (fallback).

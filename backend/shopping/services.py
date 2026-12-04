@@ -19,7 +19,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 
 from . import fx
 from .exceptions import ConflictError, GoneError
-from .models import Item, ListInvite, ListMembership, ShoppingList
+from .models import Item, ListInvite, ListMembership, PriceHistory, ShoppingList
 
 User = get_user_model()
 
@@ -225,6 +225,20 @@ def purchase_item(item_id, user) -> Item:
         item.purchased_by = user
         item.purchased_at = timezone.now()
         _save(item, "is_purchased", "purchased_by", "purchased_at")
+        if item.estimated_price is not None:
+            PriceHistory.objects.create(
+                user=user,
+                name=item.name,
+                quantity=item.quantity,
+                unit=item.unit,
+                category=item.category,
+                image_url=item.image_url,
+                unit_price=item.estimated_price,
+                currency=item.shopping_list.currency,
+                purchased_at=item.purchased_at,
+                shopping_list=item.shopping_list,
+                item=item,
+            )
     return item
 
 
