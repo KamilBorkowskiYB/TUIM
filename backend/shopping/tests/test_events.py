@@ -57,6 +57,13 @@ def test_reservation_and_purchase_events(alice, bob, make_list, make_item, publi
     reserved = list_events(published, lst)[0]
     assert reserved["data"]["reserved_by"]["username"] == "bob"
     assert reserved["actor_id"] == bob.user.id
+    bob_events = user_events(published, bob.user)
+    assert [event["data"]["change"] for event in bob_events] == [
+        "item.reserved",
+        "item.released",
+        "item.purchased",
+        "item.unpurchased",
+    ]
 
 
 def test_envelope_shape_and_json_serializable(alice, make_list, published):
@@ -100,12 +107,25 @@ def test_list_update_archive_and_delete_events(alice, bob, make_list, published)
     assert updated["data"]["name"] == "Nowa"
     assert "role" not in updated["data"]  # rola zależy od odbiorcy
     # członkowie dostają też zdarzenie na swoim kanale użytkownika
-    assert [e["event"] for e in user_events(published, bob.user)] == ["list.unshared"]
+    assert [e["event"] for e in user_events(published, bob.user)] == [
+        "list.changed",
+        "list.changed",
+        "list.changed",
+        "list.unshared",
+    ]
+    assert [event["data"]["change"] for event in user_events(published, alice.user)] == [
+        "list.updated",
+        "list.archived",
+        "list.unarchived",
+        "list.deleted",
+    ]
 
 
-def test_list_creation_publishes_nothing(alice, published):
+def test_list_creation_notifies_other_user_devices(alice, published):
     alice.client.post("/api/lists/", {"name": "x"}, format="json")
-    assert published == []
+    assert [payload["event"] for group, payload in published if group == f"user_{alice.user.id}"] == [
+        "list.changed"
+    ]
 
 
 # ---- członkowie
@@ -116,8 +136,9 @@ def test_member_added_events(alice, bob, make_list, published):
     alice.client.post(f"/api/lists/{lst.id}/members/", {"identifier": "bob"}, format="json")
     assert names(published, lst) == ["member.added"]
     assert list_events(published, lst)[0]["data"]["user"]["username"] == "bob"
-    assert [e["event"] for e in user_events(published, bob.user)] == ["list.shared"]
-    assert user_events(published, bob.user)[0]["data"]["id"] == str(lst.id)
+    bob_user_events = user_events(published, bob.user)
+    assert [e["event"] for e in bob_user_events] == ["list.changed", "list.shared"]
+    assert bob_user_events[1]["data"]["id"] == str(lst.id)
 
 
 def test_member_removed_events_include_released_items(alice, bob, make_list, make_item, published):

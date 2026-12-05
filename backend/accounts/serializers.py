@@ -22,3 +22,19 @@ class MeSerializer(UserBriefSerializer):
     class Meta(UserBriefSerializer.Meta):
         fields = ["id", "username", "email", "display_name", "keycloak_id"]
         read_only_fields = fields
+
+
+class RegistrationSerializer(serializers.Serializer):
+    username = serializers.CharField(min_length=3, max_length=150, trim_whitespace=True)
+    first_name = serializers.CharField(max_length=150, trim_whitespace=True)
+    last_name = serializers.CharField(max_length=150, trim_whitespace=True)
+    email = serializers.EmailField(max_length=254)
+    password = serializers.CharField(
+        min_length=8,
+        max_length=128,
+        trim_whitespace=False,
+        write_only=True,
+    )
+
+    def validate_email(self, value):
+        return value.strip().lower()

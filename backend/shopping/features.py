@@ -1,5 +1,6 @@
 import json
 import logging
+import time
 
 import requests
 from django.conf import settings
@@ -66,10 +67,14 @@ def generate_recipe(prompt: str, servings: int, restrictions: list[str], image: 
     parts = [
         {
             "text": (
-                "Ułóż praktyczny przepis po polsku na podstawie prośby użytkownika. "
-                "Zwróć wyłącznie JSON zgodny ze schematem odpowiedzi. Każdy składnik "
-                "powinien mieć name, quantity jako liczbę lub null, unit jako krótki "
-                "tekst lub pusty tekst oraz category. Instrukcje podaj jako listę kroków. "
+                "Ułóż praktyczny przepis po polsku na podstawie prośby użytkownika i "
+                "opcjonalnego obrazu. Zwróć wyłącznie jeden obiekt JSON, bez markdownu, "
+                'o dokładnym kształcie: {"title":"...", "description":"...", '
+                '"prep_time_minutes":20, "ingredients":[{"name":"...", "quantity":1, '
+                '"unit":"...", "category":"...", "note":""}], "instructions":["..."]}. '
+                "Lista składników i instrukcji musi być niepusta. Ilość może być liczbą "
+                "lub null, a prep_time_minutes liczbą całkowitą lub null. Nie pomijaj "
+                "żadnego z wymaganych pól. "
                 f"Liczba porcji: {servings}. Ograniczenia/dieta: "
                 f"{', '.join(restrictions) or 'brak'}. Prośba: {prompt}"
             )
@@ -87,16 +92,28 @@ def generate_recipe(prompt: str, servings: int, restrictions: list[str], image: 
 
     url = f"{GEMINI_API_URL}/{model}:generateContent"
     try:
-        response = requests.post(
-            url,
-            headers={"x-goog-api-key": api_key},
-            json={
-                "contents": [{"parts": parts}],
-                "generationConfig": {"responseMimeType": "application/json"},
-            },
-            timeout=settings.GEMINI_API_TIMEOUT,
-        )
-        response.raise_for_status()
+        for attempt in range(2):
+            response = requests.post(
+                url,
+                headers={"x-goog-api-key": api_key},
+                json={
+                    "contents": [{"parts": parts}],
+                    "generationConfig": {"responseMimeType": "application/json"},
+                },
+                timeout=settings.GEMINI_API_TIMEOUT,
+            )
+            try:
+                response.raise_for_status()
+            except requests.HTTPError as exc:
+                if (
+                    attempt == 0
+                    and exc.response is not None
+                    and exc.response.status_code == 503
+                ):
+                    time.sleep(1)
+                    continue
+                raise
+            break
         payload = response.json()
         text = payload["candidates"][0]["content"]["parts"][0]["text"]
         draft = json.loads(text)
@@ -112,6 +129,21 @@ def generate_recipe(prompt: str, servings: int, restrictions: list[str], image: 
         draft["servings"] = servings
         draft["prep_time_minutes"] = draft.get("prep_time_minutes")
         return draft
+    except requests.HTTPError as exc:
+        status_code = exc.response.status_code if exc.response is not None else None
+        if status_code == 404:
+            detail = (
+                f"Model Gemini '{model}' jest niedostępny. "
+                "Ustaw GEMINI_MODEL na dostępny model, np. gemini-3.5-flash-lite."
+            )
+        elif status_code == 429:
+            detail = "Gemini osiągnął limit zapytań lub użycia. Spróbuj ponownie później."
+        elif status_code == 403:
+            detail = "Gemini odrzucił klucz API. Sprawdź uprawnienia i limit klucza."
+        else:
+            detail = "Gemini chwilowo nie może wygenerować przepisu."
+        logger.warning("Gemini recipe generation failed with HTTP %s", status_code)
+        raise ExternalServiceError(detail) from exc
     except (requests.RequestException, ValueError, TypeError, KeyError, IndexError) as exc:
         logger.warning("Gemini recipe generation failed: %s", exc)
         raise ExternalServiceError("Asystent AI nie zwrócił poprawnego przepisu.") from exc

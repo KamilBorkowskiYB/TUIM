@@ -14,7 +14,7 @@ interface ShoppingDao {
     @Query("SELECT * FROM shopping_lists WHERE id = :listId")
     suspend fun getList(listId: String): ShoppingListEntity?
 
-    @Query("SELECT * FROM shopping_items WHERE listId = :listId ORDER BY name")
+    @Query("SELECT * FROM shopping_items WHERE listId = :listId ORDER BY sortOrder, name")
     fun observeItems(listId: String): Flow<List<ShoppingItemEntity>>
 
     @Upsert

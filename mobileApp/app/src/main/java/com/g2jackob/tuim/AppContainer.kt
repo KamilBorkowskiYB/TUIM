@@ -21,7 +21,11 @@ class AppContainer(context: Context) {
         context,
         AppDatabase::class.java,
         "tuim.db"
-    ).addMigrations(AppDatabase.MIGRATION_1_2)
+    ).addMigrations(
+        AppDatabase.MIGRATION_1_2,
+        AppDatabase.MIGRATION_2_3,
+        AppDatabase.MIGRATION_3_4
+    )
         .fallbackToDestructiveMigration()
         .build()
 

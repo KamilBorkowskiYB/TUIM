@@ -2,7 +2,7 @@
 
 Wiadomość trafia do grupy kanałów:
   * `list_<uuid>`  – wszyscy podłączeni do danej listy,
-  * `user_<id>`    – wszystkie urządzenia jednego użytkownika (np. „ktoś udostępnił Ci listę”).
+  * `user_<id>`    – wszystkie urządzenia jednego użytkownika (np. zmiana listy lub udostępnienie).
 
 Koperta zdarzenia (JSON):
   {"event": "item.created", "list_id": "...", "data": {...},
@@ -113,6 +113,16 @@ def publish_list_event(list_id, event: str, data, actor=None) -> None:
     )
     _record_notifications(user_ids, event, data, actor)
     _publish(list_group(list_id), _envelope(event, data, actor, list_id=str(list_id)))
+    for user_id in set(user_ids):
+        _publish(
+            user_group(user_id),
+            _envelope(
+                "list.changed",
+                {"change": event},
+                actor,
+                list_id=str(list_id),
+            ),
+        )
 
 
 def publish_user_event(user_id, event: str, data, actor=None) -> None:

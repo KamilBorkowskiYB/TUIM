@@ -13,7 +13,8 @@ import java.util.concurrent.TimeUnit
 
 class UserWebSocket(
     private val tokenStore: TokenStore,
-    private val onChanged: () -> Unit
+    private val onChanged: () -> Unit,
+    private val onNotificationChanged: () -> Unit = {}
 ) : WebSocketListener() {
     private val client = OkHttpClient.Builder()
         .pingInterval(30, TimeUnit.SECONDS)
@@ -53,10 +54,13 @@ class UserWebSocket(
 
     override fun onOpen(webSocket: WebSocket, response: Response) {
         retryCount = 0
+        onChanged()
+        onNotificationChanged()
     }
 
     override fun onMessage(webSocket: WebSocket, text: String) {
         onChanged()
+        onNotificationChanged()
     }
 
     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {

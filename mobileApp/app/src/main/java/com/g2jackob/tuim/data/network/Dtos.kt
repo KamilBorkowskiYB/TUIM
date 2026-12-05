@@ -11,6 +11,11 @@ data class AuthConfigDto(
     @SerializedName("end_session_endpoint") val endSessionEndpoint: String? = null
 )
 
+data class TokenResponseDto(
+    @SerializedName("access_token") val accessToken: String?,
+    @SerializedName("refresh_token") val refreshToken: String?
+)
+
 data class UserBriefDto(
     val id: String? = null,
     val username: String? = null,
@@ -49,7 +54,10 @@ data class ShoppingItemDto(
     @SerializedName("is_purchased") val purchased: Boolean = false,
     @SerializedName("reserved_by") val reservedBy: UserBriefDto? = null,
     @SerializedName("estimated_price") val estimatedPrice: Double? = null,
-    @SerializedName("purchased_by") val purchasedBy: UserBriefDto? = null
+    @SerializedName("purchased_by") val purchasedBy: UserBriefDto? = null,
+    @SerializedName("image_url") val imageUrl: String? = null,
+    val barcode: String? = null,
+    @SerializedName("sort_order") val sortOrder: Int = 0
 )
 
 data class ListMemberDto(

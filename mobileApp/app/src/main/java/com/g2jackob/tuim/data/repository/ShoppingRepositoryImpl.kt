@@ -7,6 +7,7 @@ import com.g2jackob.tuim.data.local.TokenStore
 import com.g2jackob.tuim.data.network.AcceptInviteRequest
 import com.g2jackob.tuim.data.network.AddMemberRequest
 import com.g2jackob.tuim.data.network.ApiService
+import com.g2jackob.tuim.data.network.CopyListRequest
 import com.g2jackob.tuim.data.network.CurrentUserDto
 import com.g2jackob.tuim.data.network.ExchangeRateDto
 import com.g2jackob.tuim.data.network.InviteDto
@@ -14,6 +15,7 @@ import com.g2jackob.tuim.data.network.ListTotalDto
 import com.g2jackob.tuim.data.network.ListMemberDto
 import com.g2jackob.tuim.data.network.ShoppingItemDto
 import com.g2jackob.tuim.data.network.ShoppingItemRequest
+import com.g2jackob.tuim.data.network.ReorderItemsRequest
 import com.g2jackob.tuim.data.network.ShoppingListDto
 import com.g2jackob.tuim.data.network.ShoppingListRequest
 import kotlinx.coroutines.flow.Flow
@@ -90,18 +92,45 @@ class ShoppingRepositoryImpl(
         val remoteLists = api.getLists()
         val localLists = remoteLists.map { it.toEntity() }
         val localItems = remoteLists.flatMap { list ->
-            api.getItems(list.id).map { it.toEntity(list.id) }
+            api.getItems(list.id, "manual").mapIndexed { index, item ->
+                item.toEntity(list.id).copy(sortOrder = index)
+            }
         }
         dao.replaceAll(localLists, localItems)
     }
 
-    override suspend fun syncList(listId: String): Result<Unit> = runCatching {
+    override suspend fun syncList(listId: String): Result<Unit> = syncList(listId, "manual")
+
+    override suspend fun syncList(listId: String, sort: String): Result<Unit> = runCatching {
         if (isDemoSession()) return@runCatching
         val remoteList = api.getList(listId)
-        val remoteItems = api.getItems(listId)
+        val remoteItems = api.getItems(listId, sort)
         dao.upsertList(remoteList.toEntity())
-        dao.replaceItemsForList(listId, remoteItems.map { it.toEntity(listId) })
+        dao.replaceItemsForList(
+            listId,
+            remoteItems.mapIndexed { index, item -> item.toEntity(listId).copy(sortOrder = index) }
+        )
     }
+
+    override suspend fun copyList(listId: String, name: String?): Result<ShoppingListDto> =
+        runCatching {
+            check(!isDemoSession()) { "Kopiowanie list wymaga połączenia z backendem." }
+            api.copyList(listId, CopyListRequest(name?.trim()?.takeIf(String::isNotBlank)))
+                .also { dao.upsertList(it.toEntity()) }
+        }
+
+    override suspend fun reorderItems(listId: String, itemIds: List<String>): Result<Unit> =
+        runCatching {
+            check(!isDemoSession()) { "Sortowanie wymaga połączenia z backendem." }
+            api.reorderItems(listId, ReorderItemsRequest(itemIds))
+            val remoteItems = api.getItems(listId, "manual")
+            dao.replaceItemsForList(
+                listId,
+                remoteItems.mapIndexed { index, item ->
+                    item.toEntity(listId).copy(sortOrder = index)
+                }
+            )
+        }
 
     override suspend fun createList(
         name: String,
@@ -327,7 +356,9 @@ class ShoppingRepositoryImpl(
         note = note.orEmpty(),
         purchased = purchased,
         reservedBy = reservedBy?.label()?.takeIf(String::isNotBlank),
-        estimatedPrice = estimatedPrice
+        estimatedPrice = estimatedPrice,
+        sortOrder = sortOrder,
+        imageUrl = imageUrl
     )
 
     private companion object {

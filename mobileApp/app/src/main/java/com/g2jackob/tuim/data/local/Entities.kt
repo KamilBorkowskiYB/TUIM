@@ -28,5 +28,7 @@ data class ShoppingItemEntity(
     val purchased: Boolean = false,
     val reservedBy: String? = null,
     val estimatedPrice: Double? = null,
+    val sortOrder: Int = 0,
+    val imageUrl: String? = null,
     val updatedAt: Long = System.currentTimeMillis()
 )

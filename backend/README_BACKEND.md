@@ -17,6 +17,7 @@ curl -s -d "client_id=shopping-mobile&grant_type=password&username=alice&passwor
 |---|---|---|---|
 | GET | `health/` | healthcheck (publiczny) | – |
 | GET | `auth/config/` | adresy Keycloaka dla appki (publiczny) | 01 |
+| POST | `auth/register/` | tworzy konto w Keycloak przez ograniczone konto serwisowe (publiczny, limit 5/h) | 01 |
 | GET | `auth/me/` | zalogowany użytkownik | 01 |
 | GET/POST | `lists/` | moje + udostępnione listy (`?archived=`), utworzenie | 02 |
 | GET/PATCH/PUT/DELETE | `lists/{id}/` | szczegóły; zmiana/usunięcie tylko właściciel | 02 |
@@ -34,6 +35,13 @@ curl -s -d "client_id=shopping-mobile&grant_type=password&username=alice&passwor
 
 Błędy: 401 (brak/zły/wygasły token), 403 (brak uprawnień), 404 (cudza lista – nie ujawniamy istnienia),
 400 (walidacja), 409 (konflikt rezerwacji), 503 (Keycloak/API zewnętrzne niedostępne).
+
+`POST /api/auth/register/` przyjmuje `username`, `first_name`, `last_name`, `email` i `password` (minimum 8 znaków).
+Backend tworzy konto przez Keycloak Admin API; sekret administracyjny nigdy nie trafia do aplikacji mobilnej.
+W realmie `shopping` skonfiguruj poufnego klienta serwisowego z włączonym Service Account i przypisz
+mu wyłącznie rolę `realm-management` → `manage-users`. W lokalnym `.env` ustaw
+`KEYCLOAK_REGISTRATION_CLIENT_ID` i `KEYCLOAK_REGISTRATION_CLIENT_SECRET` z tego klienta, a następnie
+zrestartuj backend. Bez tych ustawień endpoint zwraca `503`.
 
 ## Dodatkowe funkcje (prefiks `/api/`)
 
@@ -64,10 +72,12 @@ Wszystkie poniższe endpointy wymagają tokenu Bearer, chyba że podano inaczej.
 
 Przy oznaczeniu produktu jako kupiony, jeśli podano cenę szacunkową, backend zapisuje ją jako wpis historii cen. Powiadomienia in-app powstają dla innych członków listy przy jej zmianach; są dostępne przez REST, a aktualizacje na żywo nadal przychodzą WebSocketem.
 
-Gemini wymaga `GEMINI_API_KEY`. Opcjonalne ustawienia: `GEMINI_MODEL` (domyślnie `gemini-2.5-flash`), `GEMINI_API_TIMEOUT` (sekundy, domyślnie `20`), `PRODUCTS_API_TIMEOUT` (domyślnie `5`) i `PRODUCTS_API_CACHE_TTL` (sekundy, domyślnie `21600`). Wyszukiwanie Open Food Facts nie wymaga klucza. Modułu promocji/gazetek na razie nie implementować; jeśli wrócicie do niego później, zacząć od jawnie oznaczonych ofert demonstracyjnych i wymiennego źródła danych, bez scrapowania prawdziwych sklepów.
+Gemini wymaga `GEMINI_API_KEY`. Opcjonalne ustawienia: `GEMINI_MODEL` (domyślnie `gemini-3.5-flash-lite`), `GEMINI_API_TIMEOUT` (sekundy, domyślnie `20`), `PRODUCTS_API_TIMEOUT` (domyślnie `5`) i `PRODUCTS_API_CACHE_TTL` (sekundy, domyślnie `21600`). Wyszukiwanie Open Food Facts nie wymaga klucza. Modułu promocji/gazetek na razie nie implementować; jeśli wrócicie do niego później, zacząć od jawnie oznaczonych ofert demonstracyjnych i wymiennego źródła danych, bez scrapowania prawdziwych sklepów.
+
+Dla szkiców Gemini z obrazem limit `DATA_UPLOAD_MAX_MEMORY_SIZE` domyślnie wynosi 8 MB, aby pomieścić Base64 dla obrazów do 5 MB.
 
 ## WebSockety (FR-06)
-* `ws://host:8000/ws/lists/<uuid>/` – zdarzenia jednej listy; `ws://host:8000/ws/me/` – `list.shared` / `list.unshared`.
+* `ws://host:8000/ws/lists/<uuid>/` – zdarzenia jednej listy; `ws://host:8000/ws/me/` – `list.changed`, `list.shared` / `list.unshared` dla pozostałych urządzeń użytkownika.
 * Token: nagłówek `Authorization: Bearer …` (OkHttp) lub `?token=…` (fallback).
 * Koperta: `{"event":"item.reserved","list_id":"…","data":{…},"actor_id":5,"timestamp":"…"}`.
   Zdarzenia: `list.updated/archived/deleted`, `item.created/updated/deleted/reserved/released/purchased/unpurchased`,
@@ -77,8 +87,8 @@ Gemini wymaga `GEMINI_API_KEY`. Opcjonalne ustawienia: `GEMINI_MODEL` (domyślni
 * Po zerwaniu połączenia: reconnect + `GET lists/{id}/` i `…/items/` (pełny stan), żeby nic nie zgubić.
 
 ## Dla zespołu mobilnego
-Rejestracja/logowanie: Authorization Code + PKCE w Keycloaku (np. biblioteka AppAuth), parametry z `auth/config/`.
-Redirect URI: `com.example.shoppinglist:/oauth2redirect` (zmień w `keycloak/shopping-realm.json` na prawdziwy package).
+Rejestracja odbywa się natywnym formularzem aplikacji przez `POST /api/auth/register/`.
+Logowanie używa Keycloak Direct Grant; publiczny klient `shopping-mobile` musi mieć włączone Direct Access Grants.
 Emulator Androida widzi komputer jako `10.0.2.2` → ustaw `KEYCLOAK_PUBLIC_URL=http://10.0.2.2:8080`.
 
 ## Testy i GitHub Actions

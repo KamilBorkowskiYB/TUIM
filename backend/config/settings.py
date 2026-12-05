@@ -132,6 +132,9 @@ for _app in ("rest_framework", "channels", "drf_spectacular", "accounts", "shopp
 DEBUG = os.environ.get("DEBUG", "1").lower() in ("1", "true", "yes")
 # bez tego emulator (Host: 10.0.2.2:8000) dostałby 400 DisallowedHost
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "*").split(",") if h.strip()]
+DATA_UPLOAD_MAX_MEMORY_SIZE = int(
+    os.environ.get("DATA_UPLOAD_MAX_MEMORY_SIZE", str(8 * 1024 * 1024))
+)
 
 ROOT_URLCONF = "config.urls"
 ASGI_APPLICATION = "config.asgi.application"
@@ -180,6 +183,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_THROTTLE_RATES": {"registration": "5/hour"},
 }
 SPECTACULAR_SETTINGS = {
     "TITLE": "Shopping List API",
@@ -201,6 +205,10 @@ KEYCLOAK_JWKS_URL = os.environ.get(
     f"{KEYCLOAK_INTERNAL_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/certs",
 )
 KEYCLOAK_MOBILE_CLIENT_ID = os.environ.get("KEYCLOAK_MOBILE_CLIENT_ID", "shopping-mobile")
+KEYCLOAK_REGISTRATION_CLIENT_ID = os.environ.get("KEYCLOAK_REGISTRATION_CLIENT_ID", "")
+KEYCLOAK_REGISTRATION_CLIENT_SECRET = os.environ.get(
+    "KEYCLOAK_REGISTRATION_CLIENT_SECRET", ""
+)
 # Dozwoleni klienci (claim `azp`); pusta lista = bez sprawdzania
 KEYCLOAK_ALLOWED_CLIENTS = [
     c.strip()
@@ -220,5 +228,5 @@ INVITE_TTL_HOURS = int(os.environ.get("INVITE_TTL_HOURS", "48"))
 PRODUCTS_API_TIMEOUT = float(os.environ.get("PRODUCTS_API_TIMEOUT", "5"))
 PRODUCTS_API_CACHE_TTL = int(os.environ.get("PRODUCTS_API_CACHE_TTL", "21600"))
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 GEMINI_API_TIMEOUT = float(os.environ.get("GEMINI_API_TIMEOUT", "20"))

@@ -20,6 +20,8 @@ services:
       KEYCLOAK_PUBLIC_URL: "${KEYCLOAK_PUBLIC_URL:-http://${TUIM_HOST:-localhost}:8080}"
       KEYCLOAK_INTERNAL_URL: "${KEYCLOAK_INTERNAL_URL:-http://keycloak:8080}"
       KEYCLOAK_REALM: "${KEYCLOAK_REALM:-shopping}"
+      KEYCLOAK_REGISTRATION_CLIENT_ID: "${KEYCLOAK_REGISTRATION_CLIENT_ID:-}"
+      KEYCLOAK_REGISTRATION_CLIENT_SECRET: "${KEYCLOAK_REGISTRATION_CLIENT_SECRET:-}"
     depends_on:
       postgres:
         condition: service_healthy

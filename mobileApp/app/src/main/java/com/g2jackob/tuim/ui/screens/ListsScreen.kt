@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,8 +20,11 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -50,19 +54,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.g2jackob.tuim.data.local.ShoppingListEntity
 import com.g2jackob.tuim.data.local.TokenStore
+import com.g2jackob.tuim.data.network.NotificationDto
 import com.g2jackob.tuim.data.network.UserWebSocket
+import com.g2jackob.tuim.ui.FeatureViewModel
 import com.g2jackob.tuim.ui.TuimViewModel
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 
 @Composable
 fun ListsScreen(
     viewModel: TuimViewModel,
+    featureViewModel: FeatureViewModel,
     tokenStore: TokenStore,
     onOpenList: (String) -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onOpenFeatures: () -> Unit,
+    onCopyList: (String) -> Unit
 ) {
     val lists by viewModel.lists.collectAsState(initial = emptyList())
     val message by viewModel.message.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
+    val notifications by featureViewModel.notifications.collectAsState()
+    val unreadCount by featureViewModel.unreadCount.collectAsState()
     var showListEditor by remember { mutableStateOf(false) }
     var editingList by remember { mutableStateOf<ShoppingListEntity?>(null) }
     var listName by remember { mutableStateOf("") }
@@ -72,13 +88,19 @@ fun ListsScreen(
     var inviteCode by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<ShoppingListEntity?>(null) }
     var showArchived by remember { mutableStateOf(false) }
+    var showNotifications by remember { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.sync()
+        featureViewModel.loadNotifications()
     }
 
     DisposableEffect(tokenStore) {
-        val socket = UserWebSocket(tokenStore) { viewModel.sync() }
+        val socket = UserWebSocket(
+            tokenStore,
+            onChanged = { viewModel.sync() },
+            onNotificationChanged = { featureViewModel.loadNotifications() }
+        )
         socket.connect()
         onDispose { socket.disconnect() }
     }
@@ -118,6 +140,26 @@ fun ListsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                TextButton(onClick = onOpenFeatures) { Text("Przepisy") }
+                BadgedBox(
+                    badge = {
+                        if (unreadCount > 0) {
+                            Badge {
+                                Text(if (unreadCount > 99) "99+" else unreadCount.toString())
+                            }
+                        }
+                    }
+                ) {
+                    IconButton(onClick = {
+                        featureViewModel.loadNotifications()
+                        showNotifications = true
+                    }) {
+                        Icon(
+                            Icons.Default.Notifications,
+                            contentDescription = "Powiadomienia"
+                        )
+                    }
+                }
                 TextButton(onClick = onLogout) { Text("Wyloguj") }
             }
             Spacer(Modifier.height(20.dp))
@@ -147,6 +189,51 @@ fun ListsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Dołącz do listy kodem")
+            }
+
+            if (showNotifications) {
+                AlertDialog(
+                    onDismissRequest = { showNotifications = false },
+                    title = { Text("Powiadomienia") },
+                    text = {
+                        Column {
+                            Text(
+                                "Zmiany na współdzielonych listach: zaproszenia, członkowie i produkty.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            if (notifications.isEmpty()) {
+                                Text(
+                                    "Nie masz jeszcze powiadomień.",
+                                    modifier = Modifier.padding(top = 16.dp)
+                                )
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 360.dp)
+                                        .padding(top = 8.dp)
+                                ) {
+                                    items(notifications, key = { it.id }) { notification ->
+                                        NotificationListItem(
+                                            notification = notification,
+                                            onRead = { featureViewModel.markRead(notification.id) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showNotifications = false }) { Text("Gotowe") }
+                    },
+                    dismissButton = {
+                        if (unreadCount > 0) {
+                            TextButton(onClick = featureViewModel::markAllRead) {
+                                Text("Oznacz przeczytane")
+                            }
+                        }
+                    }
+                )
             }
 
             if (message.isNotBlank()) {
@@ -202,6 +289,7 @@ fun ListsScreen(
                                 viewModel.setListArchived(list.id, !list.isArchived)
                             },
                             onDelete = { pendingDelete = list }
+                            ,onCopy = { onCopyList(list.id) }
                         )
                     }
                 }
@@ -298,6 +386,66 @@ fun ListsScreen(
 }
 
 @Composable
+private fun NotificationListItem(notification: NotificationDto, onRead: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                notification.title,
+                style = if (notification.isRead) {
+                    MaterialTheme.typography.bodyMedium
+                } else {
+                    MaterialTheme.typography.titleSmall
+                }
+            )
+            notificationDetails(notification)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(formatNotificationTime(notification), style = MaterialTheme.typography.bodySmall)
+        }
+        if (!notification.isRead) {
+            TextButton(onClick = onRead) { Text("Odczytane") }
+        }
+    }
+}
+
+private fun notificationDetails(notification: NotificationDto): String? {
+    if (notification.event != "item.purchased") return null
+
+    val purchaser = notification.data["purchased_by"] as? Map<*, *>
+    val purchaserName = (purchaser?.get("display_name") as? String)
+        ?.takeIf(String::isNotBlank)
+        ?: (purchaser?.get("username") as? String)?.takeIf(String::isNotBlank)
+    val productName = (notification.data["name"] as? String)?.takeIf(String::isNotBlank)
+    return listOfNotNull(
+        productName?.let { "Produkt: $it" },
+        purchaserName?.let { "Kto: $it" }
+    ).joinToString("\n").takeIf(String::isNotBlank)
+}
+
+private fun formatNotificationTime(notification: NotificationDto): String {
+    val timestamp = if (notification.event == "item.purchased") {
+        notification.data["purchased_at"] as? String ?: notification.createdAt
+    } else {
+        notification.createdAt
+    }
+    val formatter = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+    return try {
+        OffsetDateTime.parse(timestamp)
+            .atZoneSameInstant(ZoneId.systemDefault())
+            .format(formatter)
+    } catch (_: DateTimeParseException) {
+        try {
+            LocalDateTime.parse(timestamp).format(formatter)
+        } catch (_: DateTimeParseException) {
+            "Nieznana data"
+        }
+    }
+}
+
+@Composable
 private fun ListFilterChip(
     label: String,
     selected: Boolean,
@@ -333,7 +481,8 @@ private fun ShoppingListCard(
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onArchive: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onCopy: () -> Unit
 ) {
     var menuExpanded by remember(list.id) { mutableStateOf(false) }
     val progress = if (list.itemsCount == 0) {
@@ -357,14 +506,21 @@ private fun ShoppingListCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (list.role == "owner") {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Opcje listy")
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false }
-                    ) {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "Opcje listy")
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Kopiuj listę") },
+                        onClick = {
+                            menuExpanded = false
+                            onCopy()
+                        }
+                    )
+                    if (list.role == "owner") {
                         DropdownMenuItem(
                             text = { Text("Edytuj") },
                             leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },

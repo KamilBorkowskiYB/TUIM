@@ -3,6 +3,7 @@ package com.g2jackob.tuim.data.repository
 import com.g2jackob.tuim.data.local.ShoppingItemEntity
 import com.g2jackob.tuim.data.local.ShoppingListEntity
 import com.g2jackob.tuim.data.network.CurrentUserDto
+import com.g2jackob.tuim.data.network.ShoppingListDto
 import com.g2jackob.tuim.data.network.ExchangeRateDto
 import com.g2jackob.tuim.data.network.InviteDto
 import com.g2jackob.tuim.data.network.ListMemberDto
@@ -20,6 +21,9 @@ interface ShoppingRepository {
     suspend fun getCurrentUser(): Result<CurrentUserDto>
     suspend fun syncLists(): Result<Unit>
     suspend fun syncList(listId: String): Result<Unit>
+    suspend fun syncList(listId: String, sort: String): Result<Unit>
+    suspend fun copyList(listId: String, name: String?): Result<ShoppingListDto>
+    suspend fun reorderItems(listId: String, itemIds: List<String>): Result<Unit>
     suspend fun createList(name: String, description: String, currency: String): Result<Unit>
     suspend fun updateList(
         listId: String,

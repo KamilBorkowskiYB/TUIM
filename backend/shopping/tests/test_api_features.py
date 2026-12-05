@@ -1,3 +1,4 @@
+import base64
 from decimal import Decimal
 
 import pytest
@@ -230,6 +231,8 @@ def test_gemini_recipe_draft_returns_validated_json(alice, monkeypatch, settings
     assert response.json()["ingredients"][0]["unit"] == "g"
     assert calls[0][1] == {"x-goog-api-key": "test-key"}
     assert calls[0][3] == 2
+    prompt = calls[0][2]["contents"][0]["parts"][0]["text"]
+    assert '"title"' in prompt and '"ingredients"' in prompt and '"instructions"' in prompt
 
 
 def test_gemini_endpoint_reports_missing_key(alice, settings):
@@ -238,6 +241,115 @@ def test_gemini_endpoint_reports_missing_key(alice, settings):
         "/api/assistant/recipes/draft/", {"prompt": "Zupa"}, format="json"
     )
     assert response.status_code == 503
+
+
+def test_gemini_rate_limit_returns_actionable_message(alice, monkeypatch, settings):
+    settings.GEMINI_API_KEY = "test-key"
+
+    def rate_limited_post(*args, **kwargs):
+        response = requests.Response()
+        response.status_code = 429
+        raise requests.HTTPError("rate limited", response=response)
+
+    monkeypatch.setattr("shopping.features.requests.post", rate_limited_post)
+    response = alice.client.post(
+        "/api/assistant/recipes/draft/", {"prompt": "Zupa"}, format="json"
+    )
+
+    assert response.status_code == 503
+    assert "limit" in response.json()["detail"].lower()
+
+
+def test_gemini_retries_once_when_temporarily_unavailable(alice, monkeypatch, settings):
+    settings.GEMINI_API_KEY = "test-key"
+    calls = []
+
+    class TemporarilyUnavailableResponse:
+        status_code = 503
+
+        def raise_for_status(self):
+            raise requests.HTTPError("temporarily unavailable", response=self)
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": (
+                                        '{"title":"Hamburger","ingredients":'
+                                        '[{"name":"Bun","quantity":1,"unit":"szt"}],'
+                                        '"instructions":["Przygotuj."]}'
+                                    )
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+
+    def flaky_post(*args, **kwargs):
+        calls.append(True)
+        if len(calls) == 1:
+            return TemporarilyUnavailableResponse()
+        return FakeResponse()
+
+    monkeypatch.setattr("shopping.features.requests.post", flaky_post)
+    monkeypatch.setattr("shopping.features.time.sleep", lambda _: None)
+    response = alice.client.post(
+        "/api/assistant/recipes/draft/", {"prompt": "Hamburger"}, format="json"
+    )
+
+    assert response.status_code == 200
+    assert len(calls) == 2
+
+
+def test_gemini_draft_accepts_large_photo_payload(alice, monkeypatch, settings):
+    settings.GEMINI_API_KEY = "test-key"
+    payload_size = 2_000_000
+    image_data = base64.b64encode(b"x" * payload_size).decode("ascii")
+
+    def fake_generate_recipe(prompt, servings, restrictions, image):
+        assert len(base64.b64decode(image["data"])) == payload_size
+        return {
+            "title": "Hamburgery",
+            "description": "",
+            "ingredients": [{"name": "Bułka", "quantity": 1, "unit": "szt"}],
+            "instructions": ["Przygotuj składniki."],
+        }
+
+    monkeypatch.setattr("shopping.feature_views.features.generate_recipe", fake_generate_recipe)
+    response = alice.client.post(
+        "/api/assistant/recipes/draft/",
+        {
+            "prompt": "Hamburgery",
+            "image_data": image_data,
+            "image_mime_type": "image/jpeg",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert response.json()["title"] == "Hamburgery"
+
+
+def test_purchase_notification_includes_product_actor_and_time(alice, bob, make_list, make_item):
+    shared = make_list(alice, members=[bob])
+    item = make_item(shared, "Hamburger")
+
+    purchased = bob.client.post(f"/api/lists/{shared.id}/items/{item.id}/purchase/")
+    notification = Notification.objects.get(user=alice.user, event="item.purchased")
+
+    assert purchased.status_code == 200
+    assert notification.data["name"] == "Hamburger"
+    purchaser = notification.data["purchased_by"]
+    assert purchaser["display_name"] == (bob.user.get_full_name().strip() or bob.user.username)
+    assert notification.data["purchased_at"] == purchased.json()["purchased_at"]
 
 
 def test_open_food_facts_lookup_caches_and_adds_product(alice, make_list, monkeypatch, settings):

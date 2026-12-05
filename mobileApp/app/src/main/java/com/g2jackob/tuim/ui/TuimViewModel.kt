@@ -87,9 +87,35 @@ class TuimViewModel(private val repository: ShoppingRepository) : ViewModel() {
     }
 
     fun syncList(listId: String) {
+        syncList(listId, "manual")
+    }
+
+    fun syncList(listId: String, sort: String) {
         viewModelScope.launch {
-            repository.syncList(listId).onFailure {
+            repository.syncList(listId, sort).onFailure {
                 showFailure(it, "Nie udało się odświeżyć listy")
+            }
+        }
+    }
+
+    fun copyList(listId: String) {
+        viewModelScope.launch {
+            repository.copyList(listId, null).onSuccess {
+                repository.syncLists().onSuccess {
+                    message.value = "Utworzono kopię listy"
+                }.onFailure {
+                    showFailure(it, "Kopia powstała, ale nie udało się odświeżyć list")
+                }
+            }.onFailure {
+                showFailure(it, "Nie udało się skopiować listy")
+            }
+        }
+    }
+
+    fun reorderItems(listId: String, itemIds: List<String>) {
+        viewModelScope.launch {
+            repository.reorderItems(listId, itemIds).onFailure {
+                showFailure(it, "Nie udało się zmienić kolejności produktów")
             }
         }
     }

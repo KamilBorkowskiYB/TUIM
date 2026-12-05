@@ -1,6 +1,6 @@
 # TUIM Android app
 
-Android client built with Kotlin, Jetpack Compose, Room, Retrofit, OkHttp, and AppAuth.
+Android client built with Kotlin, Jetpack Compose, Room, Retrofit, and OkHttp.
 
 ## Run on the Android emulator
 
@@ -16,7 +16,7 @@ Without `TUIM_HOST`, the default API URL is `http://10.0.2.2:8000/`, which route
 .\gradlew.bat installDebug
 ```
 
-The app gets Keycloak authorization and token endpoints from `GET /api/auth/config/` and uses Authorization Code + PKCE. Login opens a browser tab for Keycloak and returns to the app after authentication. The Keycloak client redirect URI and the app's `REDIRECT_URI` / `appAuthRedirectScheme` must match; the current configured URI is `com.example.shoppinglist:/oauth2redirect`.
+The app gets Keycloak token endpoint configuration from `GET /api/auth/config/` and signs in with the in-app username/password form using Keycloak Direct Grant. Users can also register from that screen with a username, first and last name, email, and password; the password can be shown or hidden while typing. Registration goes to `POST /api/auth/register/`, where the backend creates the Keycloak account using a restricted service account. Access and refresh tokens are stored by the app; refresh uses the same Keycloak token endpoint. This requires Direct Access Grants to remain enabled for the public `shopping-mobile` client and registration credentials to be configured on the backend.
 
 For emulator login, Keycloak's public URL must be reachable at `http://10.0.2.2:8080`. Debug builds allow HTTP Keycloak connections on the emulator host or a private IPv4 address; release builds require HTTPS. You can still override the API and WebSocket URLs with Gradle properties when needed.
 

@@ -101,7 +101,7 @@ class ListConsumer(BaseEventConsumer):
 
 
 class UserConsumer(BaseEventConsumer):
-    """ws/me/ – zdarzenia dotyczące użytkownika (list.shared / list.unshared)."""
+    """ws/me/ – zmiany list użytkownika oraz list.shared / list.unshared."""
 
     async def connect(self):
         user = await self.authenticate()

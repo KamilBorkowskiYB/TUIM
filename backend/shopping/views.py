@@ -90,7 +90,13 @@ class ShoppingListViewSet(viewsets.ModelViewSet):
         return super().list(request, *args, **kwargs)
 
     def perform_create(self, serializer):
-        serializer.save(owner=self.request.user)
+        shopping_list = serializer.save(owner=self.request.user)
+        events.publish_user_event(
+            self.request.user.id,
+            "list.changed",
+            {"change": "list.created", "list_id": str(shopping_list.id)},
+            self.request.user,
+        )
 
     def perform_update(self, serializer):
         lst = serializer.save()
@@ -104,6 +110,12 @@ class ShoppingListViewSet(viewsets.ModelViewSet):
         instance.delete()
         actor = self.request.user
         events.publish_list_event(list_id, "list.deleted", {"id": str(list_id)}, actor)
+        events.publish_user_event(
+            actor.id,
+            "list.changed",
+            {"change": "list.deleted", "list_id": str(list_id)},
+            actor,
+        )
         for user_id in member_ids:
             events.publish_user_event(user_id, "list.unshared", {"list_id": str(list_id)}, actor)
 
