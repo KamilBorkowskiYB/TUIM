@@ -288,9 +288,13 @@ async def test_user_channel_receives_list_shared_event(ws, alice, bob, make_list
 
     await http(alice.client, "post", f"/api/lists/{lst.id}/members/", {"identifier": "bob"})
 
-    event = await bob_socket.receive_json_from(timeout=2)
-    assert event["event"] == "list.shared"
-    assert event["data"]["name"] == "Zakupy"
+    changed_event = await bob_socket.receive_json_from(timeout=2)
+    assert changed_event["event"] == "list.changed"
+    assert changed_event["data"]["change"] == "member.added"
+
+    shared_event = await bob_socket.receive_json_from(timeout=2)
+    assert shared_event["event"] == "list.shared"
+    assert shared_event["data"]["name"] == "Zakupy"
 
 
 async def test_user_channel_requires_auth(ws):
